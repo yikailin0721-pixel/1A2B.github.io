@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>幾ㄟ幾逼判斷器</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 420px;
+      margin: 40px auto;
+      padding: 0 16px;
+      background: #f7f8fa;
+      color: #222;
+    }
+    .card {
+      background: #fff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.06);
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .row > div {
+      flex: 1;
+    }
+    .input-group {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .input-group input {
+      margin-top: 0;
+      flex: 1;
+    }
+    label { display: block; margin-top: 12px; font-weight: 600; }
+    .row label { margin-top: 0; font-size: 14px; }
+    select, input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      margin-top: 6px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      background: #fff;
+    }
+    input {
+      font-size: 18px;
+      letter-spacing: 4px;
+    }
+    button {
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    .btn-secondary {
+      width: auto;
+      margin-top: 0;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      background: #e5e7eb;
+      color: #1f2937;
+      white-space: nowrap;
+    }
+    .btn-secondary:hover { background: #d1d5db; }
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 18px;
+    }
+    .history-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #374151;
+    }
+    .btn-clear {
+      width: auto;
+      margin-top: 0;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+    .btn-clear:hover { background: #fecaca; }
+    .result {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 8px;
+      background: #eff6ff;
+      font-size: 20px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .error { color: #dc2626; background: #fef2f2; font-size: 14px; font-weight: 500; }
+    .history { margin-top: 10px; padding-left: 20px; font-size: 14px; color: #444; }
+    .hint { font-size: 13px; color: #666; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>幾ㄟ幾逼判斷器</h2>
+
+    <div class="row">
+      <div>
+        <label for="digitCount">幾位數</label>
+        <select id="digitCount" onchange="updateRuleHint()">
+          <option value="3">3 位數</option>
+          <option value="4" selected>4 位數</option>
+          <option value="5">5 位數</option>
+        </select>
+      </div>
+      <div>
+        <label for="zeroRule">是否包含 0</label>
+        <select id="zeroRule" onchange="updateRuleHint()">
+          <option value="include" selected>包含 0（0～9）</option>
+          <option value="exclude">不包含 0（1～9）</option>
+        </select>
+      </div>
+    </div>
+    <div id="ruleHint" class="hint">目前規則：4 位不重複數字，包含 0（0～9）</div>
+
+    <label for="secret">你的答案</label>
+    <div class="input-group">
+      <input id="secret" type="password" maxlength="4" placeholder="輸入你的答案" />
+      <button type="button" id="toggleSecretBtn" class="btn-secondary" onclick="toggleSecretVisibility()">顯示</button>
+    </div>
+
+    <label for="guess">對方猜的號碼</label>
+    <input id="guess" type="text" maxlength="4" placeholder="輸入猜測號碼" onkeydown="handleGuessKeydown(event)" />
+
+    <button type="button" onclick="calculateAB()">計算幾ㄟ幾逼</button>
+    <div id="output" class="result" style="display:none;"></div>
+
+    <div class="history-header">
+      <span class="history-title">猜測歷程</span>
+      <button type="button" class="btn-clear" onclick="clearHistory()">清除紀錄</button>
+    </div>
+    <ul id="history" class="history"></ul>
+  </div>
+
+  <script>
+    function getSettings() {
+      const digits = Number(document.getElementById("digitCount").value);
+      const zeroRule = document.getElementById("zeroRule").value;
+      return { digits, zeroRule };
+    }
+
+    function updateRuleHint() {
+      const { digits, zeroRule } = getSettings();
+      const secretInput = document.getElementById("secret");
+      const guessInput = document.getElementById("guess");
+      const output = document.getElementById("output");
+      const hint = document.getElementById("ruleHint");
+
+      secretInput.maxLength = digits;
+      guessInput.maxLength = digits;
+
+      // 切換規則時，自動清空已輸入的數字與先前結果
+      secretInput.value = "";
+      guessInput.value = "";
+      output.style.display = "none";
+
+      const zeroText = zeroRule === "include" ? "包含 0（0～9）" : "不包含 0（1～9）";
+      hint.textContent = `目前規則：${digits} 位不重複數字，${zeroText}`;
+    }
+
+    function toggleSecretVisibility() {
+      const secretInput = document.getElementById("secret");
+      const btn = document.getElementById("toggleSecretBtn");
+      const isHidden = secretInput.type === "password";
+
+      secretInput.type = isHidden ? "text" : "password";
+      btn.textContent = isHidden ? "隱藏" : "顯示";
+    }
+
+    function clearHistory() {
+      document.getElementById("history").innerHTML = "";
+    }
+
+    function handleGuessKeydown(event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        calculateAB();
+      }
+    }
+
+    function isValidNumber(str, digits, zeroRule) {
+      const regex = new RegExp(`^\\d{${digits}}$`);
+      if (!regex.test(str)) return false;
+      if (new Set(str.split("")).size !== digits) return false;
+      if (zeroRule === "exclude" && str.includes("0")) return false;
+      return true;
+    }
+
+    function calculateAB() {
+      const { digits, zeroRule } = getSettings();
+      const secret = document.getElementById("secret").value.trim();
+      const guessInput = document.getElementById("guess");
+      const guess = guessInput.value.trim();
+      const output = document.getElementById("output");
+      const history = document.getElementById("history");
+
+      output.style.display = "block";
+      if (!isValidNumber(secret, digits, zeroRule) || !isValidNumber(guess, digits, zeroRule)) {
+        output.className = "result error";
+        const zeroText = zeroRule === "include" ? "可含 0" : "不可含 0";
+        output.textContent = `請輸入 ${digits} 位「不重複」數字（${zeroText}）。`;
+        return;
+      }
+
+      let a = 0;
+      let b = 0;
+      for (let i = 0; i < digits; i++) {
+        if (guess[i] === secret[i]) {
+          a++;
+        } else if (secret.includes(guess[i])) {
+          b++;
+        }
+      }
+
+      output.className = "result";
+      output.textContent = `${a}A${b}B`;
+
+      const li = document.createElement("li");
+      li.textContent = `猜 ${guess} → ${a}A${b}B（${digits}位${zeroRule === "exclude" ? "、無0" : ""}）`;
+      history.prepend(li);
+
+      // 算完自動清空猜測框並保持游標在裡面，方便下一輪輸入
+      guessInput.value = "";
+      guessInput.focus();
+    }
+  </script>
+</body>
+</html>
